@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Vista Lista de Préstamos (Odoo 19: <list> con detección visual inmediata de atrasos) -->
+    <record id="equipment_loan_view_list" model="ir.ui.view">
+        <field name="name">equipment.loan.list</field>
+        <field name="model">equipment.loan</field>
+        <field name="arch" type="xml">
+            <list string="Préstamos de Equipos"
+                  decoration-danger="is_overdue"
+                  decoration-muted="state == 'cancelled'">
+                <field name="name" decoration-bf="1"/>
+                <field name="equipment_id"/>
+                <field name="equipment_type" optional="hide"/>
+                <field name="employee_id" widget="many2one_avatar_employee"/>
+                <field name="loan_date"/>
+                <field name="expected_return_date"/>
+                <field name="return_date" optional="show"/>
+                <field name="overdue_days"
+                       string="Días de Atraso"
+                       invisible="not is_overdue"
+                       decoration-danger="is_overdue"
+                       decoration-bf="1"
+                       optional="show"/>
+                <field name="responsible_id" widget="many2one_avatar_user" optional="hide"/>
+                <field name="is_overdue" column_invisible="True"/>
+                <field name="returned_late" column_invisible="True"/>
+                <field name="state"
+                       widget="badge"
+                       decoration-muted="state in ('draft', 'cancelled')"
+                       decoration-info="state == 'reserved'"
+                       decoration-primary="state == 'ongoing' and not is_overdue"
+                       decoration-danger="is_overdue"
+                       decoration-success="state == 'returned'"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Vista Formulario de Préstamos -->
+    <record id="equipment_loan_view_form" model="ir.ui.view">
+        <field name="name">equipment.loan.form</field>
+        <field name="model">equipment.loan</field>
+        <field name="arch" type="xml">
+            <form string="Préstamo de Equipo">
+                <header>
+                    <button name="action_reserve"
+                            string="Reservar"
+                            type="object"
+                            class="btn-secondary"
+                            invisible="state != 'draft'"
+                            groups="equipment_loan.group_equipment_loan_manager"/>
+                    <button name="action_deliver"
+                            string="Entregar Equipo"
+                            type="object"
+                            class="btn-primary"
+                            invisible="state not in ('draft', 'reserved')"
+                            groups="equipment_loan.group_equipment_loan_manager"/>
+                    <button name="action_return"
+                            string="Registrar Devolución"
+                            type="object"
+                            class="btn-success"
+                            invisible="state != 'ongoing'"
+                            groups="equipment_loan.group_equipment_loan_manager"/>
+                    <button name="action_cancel"
+                            string="Cancelar"
+                            type="object"
+                            invisible="state != 'draft'"/>
+                    <button name="action_cancel"
+                            string="Cancelar Reserva"
+                            type="object"
+                            invisible="state != 'reserved'"
+                            groups="equipment_loan.group_equipment_loan_manager"/>
+                    <button name="action_reset_to_draft"
+                            string="Volver a Borrador"
+                            type="object"
+                            invisible="state != 'cancelled'"
+                            groups="equipment_loan.group_equipment_loan_manager"/>
+                    <field name="state"
+                           widget="statusbar"
+                           statusbar_visible="draft,reserved,ongoing,returned"/>
+                </header>
+                <div class="alert alert-danger mb-0 text-center" role="alert" invisible="not is_overdue">
+                    <strong>Préstamo vencido:</strong> este equipo acumula
+                    <field name="overdue_days" class="oe_inline fw-bold"/>
+                    día(s) de atraso respecto a la fecha prevista de devolución.
+                </div>
+                <sheet>
+                    <widget name="web_ribbon" title="Vencido" bg_color="text-bg-danger" invisible="not is_overdue"/>
+                    <widget name="web_ribbon" title="Devuelto" bg_color="text-bg-success" invisible="state != 'returned'"/>
+                    <field name="is_overdue" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Equipo y Prestatario">
+                            <field name="equipment_id"
+                                   readonly="state not in ('draft', 'reserved')"
+                                   options="{'no_create': True}"/>
+                            <field name="equipment_type"/>
+                            <field name="employee_id"
+                                   widget="many2one_avatar_employee"
+                                   readonly="state not in ('draft', 'reserved')"
+                                   options="{'no_create': True}"/>
+                            <field name="responsible_id"
+                                   widget="many2one_avatar_user"
+                                   invisible="not responsible_id"/>
+                        </group>
+                        <group string="Fechas y Seguimiento">
+                            <field name="loan_date"
+                                   readonly="state not in ('draft', 'reserved')"/>
+                            <field name="expected_return_date"
+                                   readonly="state in ('returned', 'cancelled')"/>
+                            <field name="return_date"
+                                   invisible="not return_date"/>
+                            <field name="returned_late"
+                                   invisible="state != 'returned'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Observaciones" name="notes">
+                            <field name="notes"
+                                   readonly="state in ('returned', 'cancelled')"
+                                   placeholder="Condiciones de entrega, accesorios incluidos o comentarios al recibir el equipo..."/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Vista Búsqueda de Préstamos -->
+    <record id="equipment_loan_view_search" model="ir.ui.view">
+        <field name="name">equipment.loan.search</field>
+        <field name="model">equipment.loan</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Préstamos">
+                <field name="name" string="Referencia"/>
+                <field name="equipment_id"/>
+                <field name="employee_id"/>
+                <field name="responsible_id"/>
+                <filter string="Prestados (En Curso)" name="filter_ongoing" domain="[('state', '=', 'ongoing')]"/>
+                <filter string="Reservados" name="filter_reserved" domain="[('state', '=', 'reserved')]"/>
+                <filter string="Borradores" name="filter_draft" domain="[('state', '=', 'draft')]"/>
+                <separator/>
+                <filter string="Vencidos (Con Atraso)" name="filter_overdue" domain="[('is_overdue', '=', True)]"/>
+                <filter string="Vencen Hoy" name="filter_due_today" domain="[('state', '=', 'ongoing'), ('expected_return_date', '=', 'today')]"/>
+                <separator/>
+                <filter string="Devueltos" name="filter_returned" domain="[('state', '=', 'returned')]"/>
+                <filter string="Devueltos con Atraso" name="filter_returned_late" domain="[('returned_late', '=', True)]"/>
+                <filter string="Cancelados" name="filter_cancelled" domain="[('state', '=', 'cancelled')]"/>
+                <group>
+                    <filter string="Estado" name="group_by_state" context="{'group_by': 'state'}"/>
+                    <filter string="Equipo" name="group_by_equipment" context="{'group_by': 'equipment_id'}"/>
+                    <filter string="Empleado" name="group_by_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Tipo de Equipo" name="group_by_type" context="{'group_by': 'equipment_type'}"/>
+                    <filter string="Fecha Prevista de Devolución" name="group_by_expected_return" context="{'group_by': 'expected_return_date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Acción Principal: Todos los Préstamos -->
+    <record id="action_equipment_loan" model="ir.actions.act_window">
+        <field name="name">Préstamos</field>
+        <field name="path">equipment-loans</field>
+        <field name="res_model">equipment.loan</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="equipment_loan_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Registra un nuevo préstamo de equipo
+            </p>
+            <p>
+                Controla qué equipo se entrega o reserva a cada empleado, evita asignaciones duplicadas y detecta atrasos al instante.
+            </p>
+        </field>
+    </record>
+
+    <!-- Acción Rápida: Préstamos Vencidos -->
+    <record id="action_equipment_loan_overdue" model="ir.actions.act_window">
+        <field name="name">Préstamos Vencidos</field>
+        <field name="path">equipment-loans-overdue</field>
+        <field name="res_model">equipment.loan</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="equipment_loan_view_search"/>
+        <field name="context">{'search_default_filter_overdue': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                ¡Excelente! No hay préstamos vencidos en este momento
+            </p>
+            <p>
+                Aquí aparecerán automáticamente todos los equipos entregados cuya fecha prevista de devolución haya vencido.
+            </p>
+        </field>
+    </record>
+</odoo>

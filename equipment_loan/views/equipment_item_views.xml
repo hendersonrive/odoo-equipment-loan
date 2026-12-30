@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Vista Lista de Equipos (Odoo 19: <list>) -->
+    <record id="equipment_item_view_list" model="ir.ui.view">
+        <field name="name">equipment.item.list</field>
+        <field name="model">equipment.item</field>
+        <field name="arch" type="xml">
+            <list string="Equipos" decoration-muted="not active" decoration-warning="status == 'maintenance'">
+                <field name="code" decoration-bf="1"/>
+                <field name="name"/>
+                <field name="equipment_type"/>
+                <field name="brand_model" optional="show"/>
+                <field name="serial_number" optional="show"/>
+                <field name="current_employee_id" widget="many2one_avatar_employee" optional="show"/>
+                <field name="active_loan_id" optional="hide"/>
+                <field name="status"
+                       widget="badge"
+                       decoration-success="status == 'available'"
+                       decoration-info="status == 'reserved'"
+                       decoration-primary="status == 'loaned'"
+                       decoration-warning="status == 'maintenance'"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Vista Formulario de Equipos -->
+    <record id="equipment_item_view_form" model="ir.ui.view">
+        <field name="name">equipment.item.form</field>
+        <field name="model">equipment.item</field>
+        <field name="arch" type="xml">
+            <form string="Equipo">
+                <header>
+                    <field name="status" widget="statusbar" statusbar_visible="available,reserved,loaned"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box" invisible="not id">
+                        <button class="oe_stat_button"
+                                name="action_view_loans"
+                                type="object"
+                                icon="fa-exchange">
+                            <field name="loan_count" string="Préstamos" widget="statinfo"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <widget name="web_ribbon" title="Mantenimiento" bg_color="text-bg-warning" invisible="not active or status != 'maintenance'"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="Ej. Laptop Lenovo ThinkPad T14"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Identificación">
+                            <field name="code" placeholder="Ej. LAP-001"/>
+                            <field name="equipment_type"/>
+                            <field name="brand_model" placeholder="Ej. Lenovo ThinkPad T14 Gen 4"/>
+                            <field name="serial_number" placeholder="Ej. PF3XYZ99"/>
+                        </group>
+                        <group string="Disponibilidad Actual">
+                            <field name="in_maintenance"
+                                   widget="boolean_toggle"
+                                   readonly="status in ('reserved', 'loaned')"/>
+                            <field name="current_employee_id"
+                                   widget="many2one_avatar_employee"
+                                   invisible="not current_employee_id"/>
+                            <field name="active_loan_id"
+                                   invisible="not active_loan_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Notas y Estado Físico" name="notes">
+                            <field name="notes"
+                                   placeholder="Accesorios incluidos (cargador, maletín), estado físico o recomendaciones de uso..."/>
+                        </page>
+                        <page string="Historial de Préstamos" name="loan_history" invisible="not id">
+                            <field name="loan_ids" readonly="1">
+                                <list string="Historial de Préstamos" decoration-danger="is_overdue">
+                                    <field name="name"/>
+                                    <field name="employee_id" widget="many2one_avatar_employee"/>
+                                    <field name="loan_date"/>
+                                    <field name="expected_return_date"/>
+                                    <field name="return_date"/>
+                                    <field name="is_overdue" column_invisible="True"/>
+                                    <field name="state"
+                                           widget="badge"
+                                           decoration-muted="state in ('draft', 'cancelled')"
+                                           decoration-info="state == 'reserved'"
+                                           decoration-primary="state == 'ongoing' and not is_overdue"
+                                           decoration-danger="is_overdue"
+                                           decoration-success="state == 'returned'"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <!-- Vista Búsqueda de Equipos -->
+    <record id="equipment_item_view_search" model="ir.ui.view">
+        <field name="name">equipment.item.search</field>
+        <field name="model">equipment.item</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Equipos">
+                <field name="name" string="Equipo, Código o Serie"/>
+                <field name="code"/>
+                <field name="serial_number"/>
+                <field name="current_employee_id"/>
+                <filter string="Disponibles" name="filter_available" domain="[('status', '=', 'available')]"/>
+                <filter string="Prestados" name="filter_loaned" domain="[('status', '=', 'loaned')]"/>
+                <filter string="Reservados" name="filter_reserved" domain="[('status', '=', 'reserved')]"/>
+                <filter string="En Mantenimiento" name="filter_maintenance" domain="[('status', '=', 'maintenance')]"/>
+                <separator/>
+                <filter string="Laptops" name="filter_laptops" domain="[('equipment_type', '=', 'laptop')]"/>
+                <filter string="Herramientas" name="filter_tools" domain="[('equipment_type', '=', 'tool')]"/>
+                <filter string="Accesorios" name="filter_accessories" domain="[('equipment_type', '=', 'accessory')]"/>
+                <separator/>
+                <filter string="Archivados" name="inactive" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter string="Disponibilidad" name="group_by_status" context="{'group_by': 'status'}"/>
+                    <filter string="Tipo de Equipo" name="group_by_type" context="{'group_by': 'equipment_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- Acción de Ventana de Equipos -->
+    <record id="action_equipment_item" model="ir.actions.act_window">
+        <field name="name">Equipos</field>
+        <field name="res_model">equipment.item</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="equipment_item_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Registra el primer equipo del inventario
+            </p>
+            <p>
+                Identifica cada laptop, herramienta o accesorio con un código único para controlar a quién se presta.
+            </p>
+        </field>
+    </record>
+</odoo>

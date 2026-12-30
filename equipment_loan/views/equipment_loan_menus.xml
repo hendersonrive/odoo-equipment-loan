@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Menú Raíz de la Aplicación -->
+    <menuitem id="menu_equipment_loan_root"
+              name="Préstamos de Equipos"
+              web_icon="equipment_loan,static/description/icon.svg"
+              groups="equipment_loan.group_equipment_loan_user"
+              sequence="55"/>
+
+    <!-- Sección Operaciones: Préstamos -->
+    <menuitem id="menu_equipment_loan_operations"
+              name="Préstamos"
+              parent="menu_equipment_loan_root"
+              groups="equipment_loan.group_equipment_loan_user"
+              sequence="10"/>
+
+    <menuitem id="menu_equipment_loan_all"
+              name="Todos los Préstamos"
+              parent="menu_equipment_loan_operations"
+              action="action_equipment_loan"
+              groups="equipment_loan.group_equipment_loan_user"
+              sequence="10"/>
+
+    <menuitem id="menu_equipment_loan_overdue"
+              name="Préstamos Vencidos"
+              parent="menu_equipment_loan_operations"
+              action="action_equipment_loan_overdue"
+              groups="equipment_loan.group_equipment_loan_user"
+              sequence="20"/>
+
+    <!-- Sección Catálogo: Equipos -->
+    <menuitem id="menu_equipment_item_catalog"
+              name="Equipos"
+              parent="menu_equipment_loan_root"
+              action="action_equipment_item"
+              groups="equipment_loan.group_equipment_loan_user"
+              sequence="20"/>
+</odoo>
