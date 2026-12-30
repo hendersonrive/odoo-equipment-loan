@@ -160,43 +160,59 @@ class EquipmentLoan(models.Model):
                     _('La fecha real de devolución no puede ser anterior a la fecha de entrega.')
                 )
 
-    @api.constrains('equipment_id', 'state')
-    def _check_equipment_availability(self):
-        active_loans = self.filtered(lambda l: l.state in ('reserved', 'ongoing') and l.equipment_id)
-        for loan in active_loans:
-            equipment = loan.equipment_id
-            if not equipment.active:
-                raise ValidationError(
-                    _("El equipo '%s' está archivado y no puede prestarse.", equipment.display_name)
+    @api.model
+    def _validate_equipment_available(self, equipment, exclude_loan_id=False):
+        """Valida antes de mutar la caché del ORM que el equipo esté activo,
+        fuera de mantenimiento y sin otro préstamo reservado o en curso.
+        """
+        if not equipment:
+            return
+        if not equipment.active:
+            raise ValidationError(
+                _("El equipo '%s' está archivado y no puede prestarse.", equipment.display_name)
+            )
+        if equipment.in_maintenance:
+            raise ValidationError(
+                _(
+                    "El equipo '%s' está marcado en mantenimiento y no puede reservarse ni entregarse.",
+                    equipment.display_name,
                 )
-            if equipment.in_maintenance:
+            )
+        domain = [
+            ('equipment_id', '=', equipment.id),
+            ('state', 'in', ('reserved', 'ongoing')),
+        ]
+        if exclude_loan_id:
+            domain.append(('id', '!=', exclude_loan_id))
+        conflict = self.search(domain, limit=1)
+        if conflict:
+            # Uso acotado de sudo() únicamente para leer el nombre público del empleado
+            # en el mensaje de validación cuando el usuario actual no pertenece a RR. HH.
+            borrower_name = conflict.sudo().employee_id.name
+            conflict_state = dict(self._fields['state'].selection).get(conflict.state)
+            raise ValidationError(
+                _(
+                    "Conflicto de disponibilidad: el equipo '%(equipment)s' ya está comprometido "
+                    "en el préstamo %(loan)s para %(employee)s (estado: %(state)s).",
+                    equipment=equipment.display_name,
+                    loan=conflict.name,
+                    employee=borrower_name,
+                    state=conflict_state,
+                )
+            )
+
+    @api.constrains('equipment_id', 'state')
+    def _check_equipment_operational_state(self):
+        for loan in self.filtered(lambda l: l.state in ('reserved', 'ongoing') and l.equipment_id):
+            if not loan.equipment_id.active:
+                raise ValidationError(
+                    _("El equipo '%s' está archivado y no puede prestarse.", loan.equipment_id.display_name)
+                )
+            if loan.equipment_id.in_maintenance:
                 raise ValidationError(
                     _(
                         "El equipo '%s' está marcado en mantenimiento y no puede reservarse ni entregarse.",
-                        equipment.display_name,
-                    )
-                )
-            conflict = self.search(
-                [
-                    ('id', '!=', loan.id),
-                    ('equipment_id', '=', equipment.id),
-                    ('state', 'in', ('reserved', 'ongoing')),
-                ],
-                limit=1,
-            )
-            if conflict:
-                # Uso acotado de sudo() únicamente para leer el nombre público del empleado
-                # en el mensaje de validación cuando el usuario actual no pertenece a RR. HH.
-                borrower_name = conflict.sudo().employee_id.name
-                conflict_state = dict(self._fields['state'].selection).get(conflict.state)
-                raise ValidationError(
-                    _(
-                        "Conflicto de disponibilidad: el equipo '%(equipment)s' ya está comprometido "
-                        "en el préstamo %(loan)s para %(employee)s (estado: %(state)s).",
-                        equipment=equipment.display_name,
-                        loan=conflict.name,
-                        employee=borrower_name,
-                        state=conflict_state,
+                        loan.equipment_id.display_name,
                     )
                 )
 
@@ -216,13 +232,24 @@ class EquipmentLoan(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         is_manager = self._is_loan_manager()
+        seen_active_equipments = set()
         prepared_list = []
         for vals in vals_list:
             new_vals = dict(vals)
-            if not is_manager and new_vals.get('state', 'draft') != 'draft':
+            target_state = new_vals.get('state', 'draft')
+            if not is_manager and target_state != 'draft':
                 raise AccessError(
                     _('Un usuario básico solo puede registrar solicitudes en estado Borrador.')
                 )
+            if target_state in ('reserved', 'ongoing') and new_vals.get('equipment_id'):
+                eq_id = new_vals['equipment_id']
+                equipment = self.env['equipment.item'].browse(eq_id)
+                if eq_id in seen_active_equipments:
+                    raise ValidationError(
+                        _("No se puede comprometer el equipo '%s' dos veces en la misma operación.", equipment.display_name)
+                    )
+                self._validate_equipment_available(equipment)
+                seen_active_equipments.add(eq_id)
             if not new_vals.get('name') or new_vals.get('name') == _('Nuevo'):
                 new_vals['name'] = self.env['ir.sequence'].next_by_code('equipment.loan') or _('Nuevo')
             prepared_list.append(new_vals)
@@ -256,6 +283,27 @@ class EquipmentLoan(models.Model):
                     raise UserError(
                         _('En un préstamo ya entregado no se puede cambiar el equipo ni el empleado.')
                     )
+
+        if 'state' in vals or 'equipment_id' in vals:
+            seen_target_equipments = set()
+            for loan in self:
+                target_state = vals.get('state', loan.state)
+                target_equipment = (
+                    self.env['equipment.item'].browse(vals['equipment_id'])
+                    if vals.get('equipment_id')
+                    else loan.equipment_id
+                )
+                if target_state in ('reserved', 'ongoing') and target_equipment:
+                    if target_equipment.id in seen_target_equipments:
+                        raise ValidationError(
+                            _(
+                                "No se puede comprometer el equipo '%s' en dos préstamos a la vez.",
+                                target_equipment.display_name,
+                            )
+                        )
+                    self._validate_equipment_available(target_equipment, exclude_loan_id=loan.id)
+                    seen_target_equipments.add(target_equipment.id)
+
         return super().write(vals)
 
     def unlink(self):
