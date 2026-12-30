@@ -23,6 +23,8 @@ un mismo equipo y detectar atrasos en tiempo real.
         'security/ir.model.access.csv',
         'data/ir_sequence_data.xml',
         'views/equipment_item_views.xml',
+        'views/equipment_loan_views.xml',
+        'views/equipment_loan_menus.xml',
     ],
     'installable': True,
     'application': True,
