@@ -20,6 +20,7 @@ un mismo equipo y detectar atrasos en tiempo real.
     ],
     'data': [
         'security/equipment_loan_security.xml',
+        'security/ir.model.access.csv',
     ],
     'installable': True,
     'application': True,
