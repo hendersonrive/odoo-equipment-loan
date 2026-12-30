@@ -1,7 +1,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 
 
 class EquipmentItem(models.Model):
@@ -61,6 +61,44 @@ class EquipmentItem(models.Model):
     notes = fields.Text(
         string='Notas / Estado Físico',
     )
+    loan_ids = fields.One2many(
+        comodel_name='equipment.loan',
+        inverse_name='equipment_id',
+        string='Historial de Préstamos',
+    )
+    loan_count = fields.Integer(
+        string='Cantidad de Préstamos',
+        compute='_compute_loan_count',
+    )
+    active_loan_id = fields.Many2one(
+        comodel_name='equipment.loan',
+        string='Préstamo Activo',
+        compute='_compute_availability',
+        compute_sudo=True,
+        store=True,
+    )
+    current_employee_id = fields.Many2one(
+        comodel_name='hr.employee',
+        string='Asignado Actualmente a',
+        compute='_compute_availability',
+        compute_sudo=True,
+        store=True,
+    )
+    status = fields.Selection(
+        selection=[
+            ('available', 'Disponible'),
+            ('reserved', 'Reservado'),
+            ('loaned', 'Prestado'),
+            ('maintenance', 'En Mantenimiento'),
+        ],
+        string='Disponibilidad',
+        compute='_compute_availability',
+        compute_sudo=True,
+        store=True,
+        default='available',
+        tracking=True,
+        index=True,
+    )
 
     # Odoo 19: Índices únicos declarativos en PostgreSQL (insensibles a mayúsculas/minúsculas)
     _unique_code_lower = models.UniqueIndex(
@@ -80,11 +118,61 @@ class EquipmentItem(models.Model):
             else:
                 item.display_name = item.name or item.code or ''
 
+    def _compute_loan_count(self):
+        counts = dict(
+            self.env['equipment.loan']._read_group(
+                domain=[('equipment_id', 'in', self.ids)],
+                groupby=['equipment_id'],
+                aggregates=['__count'],
+            )
+        )
+        for item in self:
+            item.loan_count = counts.get(item, 0)
+
+    @api.depends('in_maintenance', 'loan_ids.state', 'loan_ids.employee_id')
+    def _compute_availability(self):
+        for item in self:
+            ongoing_loan = item.loan_ids.filtered(lambda l: l.state == 'ongoing')[:1]
+            reserved_loan = item.loan_ids.filtered(lambda l: l.state == 'reserved')[:1]
+            if ongoing_loan:
+                item.status = 'loaned'
+                item.active_loan_id = ongoing_loan
+                item.current_employee_id = ongoing_loan.employee_id
+            elif reserved_loan:
+                item.status = 'reserved'
+                item.active_loan_id = reserved_loan
+                item.current_employee_id = reserved_loan.employee_id
+            elif item.in_maintenance:
+                item.status = 'maintenance'
+                item.active_loan_id = False
+                item.current_employee_id = False
+            else:
+                item.status = 'available'
+                item.active_loan_id = False
+                item.current_employee_id = False
+
     @api.constrains('code')
     def _check_code_not_blank(self):
         for item in self:
             if not item.code or not item.code.strip():
                 raise ValidationError(_('El código interno del equipo no puede estar vacío.'))
+
+    @api.constrains('active', 'in_maintenance')
+    def _check_no_active_loan_when_unavailable(self):
+        for item in self:
+            if not item.active or item.in_maintenance:
+                committed = item.loan_ids.filtered(lambda l: l.state in ('reserved', 'ongoing'))[:1]
+                if committed:
+                    raise ValidationError(
+                        _(
+                            "No puedes archivar ni enviar a mantenimiento el equipo '%(item)s' "
+                            "mientras tiene el préstamo %(loan)s en estado '%(state)s'. "
+                            "Registra primero su devolución o cancela la reserva.",
+                            item=item.display_name,
+                            loan=committed.name,
+                            state=dict(committed._fields['state'].selection).get(committed.state),
+                        )
+                    )
 
     @api.model
     def _clean_identification_vals(self, vals):
@@ -104,3 +192,24 @@ class EquipmentItem(models.Model):
     def write(self, vals):
         cleaned_vals = self._clean_identification_vals(vals)
         return super().write(cleaned_vals)
+
+    def unlink(self):
+        if self.loan_ids:
+            raise UserError(
+                _(
+                    'No se puede eliminar un equipo que ya tiene historial de préstamos. '
+                    'Puedes archivarlo cuando esté disponible para conservar la trazabilidad.'
+                )
+            )
+        return super().unlink()
+
+    def action_view_loans(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Préstamos de %s', self.display_name),
+            'res_model': 'equipment.loan',
+            'view_mode': 'list,form',
+            'domain': [('equipment_id', '=', self.id)],
+            'context': {'default_equipment_id': self.id},
+        }

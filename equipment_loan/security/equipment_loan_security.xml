@@ -25,4 +25,53 @@
         <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
         <field name="comment">Puede gestionar equipos y ejecutar reservas, entregas, devoluciones y cancelaciones.</field>
     </record>
+
+    <data noupdate="1">
+        <!-- Reglas de registro (ir.rule) sobre préstamos:
+             Todos los usuarios del módulo ven todos los préstamos (transparencia sobre quién tiene qué),
+             pero un Usuario básico solo puede crear/editar sus propias solicitudes en Borrador. -->
+        <record id="equipment_loan_rule_user_read_all" model="ir.rule">
+            <field name="name">Préstamos: Todos los usuarios del módulo pueden consultar préstamos</field>
+            <field name="model_id" ref="model_equipment_loan"/>
+            <field name="groups" eval="[(4, ref('group_equipment_loan_user'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="equipment_loan_rule_user_write_own_draft" model="ir.rule">
+            <field name="name">Préstamos: Usuario solo modifica sus propios borradores</field>
+            <field name="model_id" ref="model_equipment_loan"/>
+            <field name="groups" eval="[(4, ref('group_equipment_loan_user'))]"/>
+            <field name="domain_force">[('create_uid', '=', user.id), ('state', 'in', ['draft', 'cancelled'])]</field>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="equipment_loan_rule_user_create_draft" model="ir.rule">
+            <field name="name">Préstamos: Usuario solo crea en estado borrador</field>
+            <field name="model_id" ref="model_equipment_loan"/>
+            <field name="groups" eval="[(4, ref('group_equipment_loan_user'))]"/>
+            <field name="domain_force">[('state', '=', 'draft')]</field>
+            <field name="perm_read" eval="False"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="equipment_loan_rule_manager_all" model="ir.rule">
+            <field name="name">Préstamos: Responsable gestiona todos los préstamos</field>
+            <field name="model_id" ref="model_equipment_loan"/>
+            <field name="groups" eval="[(4, ref('group_equipment_loan_manager'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="True"/>
+        </record>
+    </data>
 </odoo>
