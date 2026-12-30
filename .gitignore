@@ -1,0 +1,26 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.class
+
+# Entornos virtuales
+venv/
+.venv/
+ENV/
+
+# Archivos de configuracion y secretos de Odoo (NUNCA subir al repositorio)
+odoo.conf
+*.conf
+.env
+.env.*
+
+# Logs y archivos temporales
+*.log
+*.pot
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Documentos de enunciado
+*.pdf
