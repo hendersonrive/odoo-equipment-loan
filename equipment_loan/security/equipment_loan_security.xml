@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Odoo 19: Jerarquía de privilegios (ir.module.category -> res.groups.privilege -> res.groups) -->
+    <record id="res_groups_privilege_equipment_loan" model="res.groups.privilege">
+        <field name="name">Préstamo de Equipos</field>
+        <field name="sequence">25</field>
+        <field name="category_id" ref="base.module_category_human_resources"/>
+    </record>
+
+    <!-- Nivel 1: Usuario básico (consulta disponibilidad y solicita préstamos en borrador) -->
+    <record id="group_equipment_loan_user" model="res.groups">
+        <field name="name">Usuario: Consulta y solicitud</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_equipment_loan"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Puede consultar equipos y préstamos, y crear solicitudes en estado borrador.</field>
+    </record>
+
+    <!-- Nivel 2: Responsable (administra catálogo de equipos y aprueba/entrega/devuelve préstamos) -->
+    <record id="group_equipment_loan_manager" model="res.groups">
+        <field name="name">Responsable: Gestión completa</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_equipment_loan"/>
+        <field name="implied_ids" eval="[(4, ref('group_equipment_loan_user'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+        <field name="comment">Puede gestionar equipos y ejecutar reservas, entregas, devoluciones y cancelaciones.</field>
+    </record>
+</odoo>
